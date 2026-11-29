@@ -4,8 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.example.grindstone.ui.GrindstoneNavHost
 import com.example.grindstone.ui.theme.GrindstoneTheme
-import com.example.grindstone.ui.workout.WorkoutRoute
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -15,7 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             GrindstoneTheme {
-                WorkoutRoute()
+                GrindstoneNavHost()
             }
         }
     }

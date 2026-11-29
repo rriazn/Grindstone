@@ -4,8 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.example.grindstone.R
+import com.example.grindstone.data.Exercise
 
-/** Maps a seeded exercise key to its localizable display name. */
+/** Maps a seeded exercise key to its localizable display name */
 @StringRes
 fun exerciseNameRes(exerciseId: String): Int? = when (exerciseId) {
     "bench_press" -> R.string.exercise_bench_press
@@ -21,7 +22,7 @@ fun exerciseNameRes(exerciseId: String): Int? = when (exerciseId) {
     else -> null
 }
 
-/** Falls back to the raw key, which only happens if a seeded id lacks a string. */
+/** The user's name, else the seeded translation, else the raw id */
 @Composable
-fun exerciseName(exerciseId: String): String =
-    exerciseNameRes(exerciseId)?.let { stringResource(it) } ?: exerciseId
+fun exerciseName(exercise: Exercise): String =
+    exercise.name ?: exerciseNameRes(exercise.id)?.let { stringResource(it) } ?: exercise.id

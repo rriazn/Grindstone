@@ -78,4 +78,32 @@ class SetInputTest {
             assertEquals("input '$input'", Parsed.Invalid(NotANumber), SetInput.parseWeightKg(input))
         }
     }
+
+    @Test
+    fun durationAcceptsWholeAndDecimalMinutesWithEitherSeparator() {
+        assertEquals(Parsed.Valid(1200), SetInput.parseDurationSeconds("20"))
+        assertEquals(Parsed.Valid(90), SetInput.parseDurationSeconds("1,5"))
+        assertEquals(Parsed.Valid(30), SetInput.parseDurationSeconds(" 0.5 "))
+        assertEquals(Parsed.Valid(36000), SetInput.parseDurationSeconds("600"))
+    }
+
+    @Test
+    fun durationRejectsZeroNegativeAndAboveMax() {
+        listOf("0", "-1", "600.1").forEach { input ->
+            assertEquals("input '$input'", Parsed.Invalid(OutOfRange), SetInput.parseDurationSeconds(input))
+        }
+    }
+
+    @Test
+    fun durationRejectsMoreThanOneDecimal() {
+        assertEquals(Parsed.Invalid(TooManyDecimals), SetInput.parseDurationSeconds("1.25"))
+        assertEquals(Parsed.Valid(90), SetInput.parseDurationSeconds("1.50"))
+    }
+
+    @Test
+    fun durationRejectsEmptyAndText() {
+        assertEquals(Parsed.Invalid(Empty), SetInput.parseDurationSeconds(""))
+        assertEquals(Parsed.Invalid(NotANumber), SetInput.parseDurationSeconds("abc"))
+        assertEquals(Parsed.Invalid(NotANumber), SetInput.parseDurationSeconds("1.2.3"))
+    }
 }

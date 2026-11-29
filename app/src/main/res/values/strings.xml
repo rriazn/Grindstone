@@ -2,22 +2,36 @@
     <string name="app_name">Grindstone</string>
 
     <string name="exercise_picker_label">Exercise</string>
+    <string name="new_exercise">New exercise</string>
+    <string name="edit_exercise_title">Edit exercise</string>
+    <!-- Content description of the edit button. %1$s = exercise name -->
+    <string name="edit_exercise_description">Edit %1$s</string>
+    <string name="close_editor_description">Close</string>
     <string name="reps_label">Reps</string>
     <string name="weight_label">Weight (kg)</string>
     <string name="add_set">Add set</string>
-    <string name="empty_state">No sets logged yet. Pick an exercise, enter reps and weight, then tap “Add set”.</string>
+    <string name="empty_state">No sets logged yet. Pick an exercise, enter your set, then tap “Add set”.</string>
+    <string name="duration_label">Minutes</string>
 
-    <!-- Example: "8 × 62.5 kg". %1$d = reps, %2$s = weight formatted for the user's locale. -->
+    <!-- Example: "8 × 62.5 kg". %1$d = reps, %2$s = weight formatted for the user's locale -->
     <string name="set_summary">%1$d × %2$s kg</string>
-    <!-- Content description of the delete button. %1$s = exercise name, %2$s = set summary. -->
+    <plurals name="set_summary_reps">
+        <item quantity="one">%1$d rep</item>
+        <item quantity="other">%1$d reps</item>
+    </plurals>
+    <!-- Example: "1.5 min". %1$s = minutes formatted for the user's locale -->
+    <string name="set_summary_duration">%1$s min</string>
+    <!-- Content description of the delete button. %1$s = exercise name, %2$s = set summary -->
     <string name="delete_set_description">Delete set: %1$s, %2$s</string>
 
     <string name="reps_error_not_a_number">Enter a whole number</string>
     <string name="reps_error_out_of_range">Reps must be from %1$d to %2$d</string>
     <string name="weight_error_not_a_number">Enter a number, e.g. 62.5 or 62,5</string>
     <string name="weight_error_out_of_range">Weight must be from %1$d to %2$d kg</string>
+    <string name="duration_error_not_a_number">Enter a number, e.g. 20 or 1.5</string>
+    <string name="duration_error_out_of_range">Minutes must be more than 0 and at most %1$d</string>
 
-    <plurals name="weight_error_too_many_decimals">
+    <plurals name="error_too_many_decimals">
         <item quantity="one">Use at most %1$d decimal place</item>
         <item quantity="other">Use at most %1$d decimal places</item>
     </plurals>
@@ -32,4 +46,54 @@
     <string name="exercise_bicep_curl">Bicep Curl</string>
     <string name="exercise_lat_pulldown">Lat Pulldown</string>
     <string name="exercise_leg_press">Leg Press</string>
+
+    <string name="muscle_chest">Chest</string>
+    <string name="muscle_shoulders">Shoulders</string>
+    <string name="muscle_biceps">Biceps</string>
+    <string name="muscle_triceps">Triceps</string>
+    <string name="muscle_forearms">Forearms</string>
+    <string name="muscle_upper_back">Upper back</string>
+    <string name="muscle_lats">Lats</string>
+    <string name="muscle_lower_back">Lower back</string>
+    <string name="muscle_abs">Abs</string>
+    <string name="muscle_obliques">Obliques</string>
+    <string name="muscle_glutes">Glutes</string>
+    <string name="muscle_quads">Quads</string>
+    <string name="muscle_hamstrings">Hamstrings</string>
+    <string name="muscle_adductors">Adductors</string>
+    <string name="muscle_calves">Calves</string>
+
+    <string name="exercise_type_weight_reps">Weight + reps</string>
+    <string name="exercise_type_reps">Reps only</string>
+    <string name="exercise_type_cardio">Cardio</string>
+    <string name="exercise_type_stretching">Stretching</string>
+
+    <!-- %1$s = primary muscle, %2$s = comma-separated secondary muscles -->
+    <string name="exercise_muscles">Primary: %1$s · Secondary: %2$s</string>
+    <string name="exercise_muscles_primary_only">Primary: %1$s</string>
+
+    <string name="exercise_name_label">Name</string>
+    <string name="exercise_type_heading">Type</string>
+    <string name="primary_muscle_heading">Primary muscle</string>
+    <string name="secondary_muscles_heading">Secondary muscles (optional)</string>
+    <string name="save_exercise">Save</string>
+    <string name="exercise_name_error_empty">Enter a name</string>
+    <string name="exercise_name_error_duplicate">You already have an exercise with this name</string>
+    <plurals name="exercise_name_error_too_long">
+        <item quantity="one">Use at most %1$d character</item>
+        <item quantity="other">Use at most %1$d characters</item>
+    </plurals>
+
+    <string name="type_locked_hint">The type can\'t change once sets are logged</string>
+    <string name="delete_exercise">Delete exercise</string>
+    <!-- %1$s = exercise name -->
+    <string name="delete_exercise_confirm">Delete %1$s?</string>
+    <!-- %1$s = exercise name, %2$d = number of logged sets that will be deleted too -->
+    <plurals name="delete_exercise_confirm_with_sets">
+        <item quantity="one">Delete %1$s and its %2$d logged set?</item>
+        <item quantity="other">Delete %1$s and its %2$d logged sets?</item>
+    </plurals>
+    <string name="delete_exercise_irreversible">This can\'t be undone.</string>
+    <string name="delete_confirm">Delete</string>
+    <string name="delete_dismiss">Cancel</string>
 </resources>

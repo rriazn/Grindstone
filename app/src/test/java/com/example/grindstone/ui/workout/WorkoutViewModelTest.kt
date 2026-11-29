@@ -2,11 +2,18 @@ package com.example.grindstone.ui.workout
 
 import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
+import com.example.grindstone.data.ExerciseType
+import com.example.grindstone.data.SEEDED_EXERCISES
+import com.example.grindstone.data.SetValue.Duration
+import com.example.grindstone.data.SetValue.Reps
+import com.example.grindstone.data.SetValue.WeightReps
 import com.example.grindstone.data.WorkoutSet
+import com.example.grindstone.data.of
 import com.example.grindstone.testing.FakeExerciseRepository
 import com.example.grindstone.testing.FakeWorkoutRepository
 import com.example.grindstone.testing.MainDispatcherRule
-import com.example.grindstone.testing.SEEDED_EXERCISES
+import com.example.grindstone.testing.customExercise
+import com.example.grindstone.testing.exercise
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -38,7 +45,7 @@ class WorkoutViewModelTest {
 
     private fun createViewModel() = WorkoutViewModel(exercises, workouts, clock, savedState)
 
-    /** Keeps uiState subscribed (it uses WhileSubscribed) so `.value` stays current. */
+    /** Keeps uiState subscribed (it uses WhileSubscribed) so `.value` stays current */
     private fun TestScope.collecting(viewModel: WorkoutViewModel) = viewModel.also {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { it.uiState.collect() }
     }
@@ -163,12 +170,12 @@ class WorkoutViewModelTest {
         viewModel.onEvent(WorkoutEvent.AddSet)
 
         assertEquals(
-            listOf(WorkoutSet("set-1", "squat", 5, 102.5, clock.millis())),
+            listOf(WorkoutSet.of("set-1", "squat", WeightReps(5, 102.5), clock.millis())),
             workouts.sets.value,
         )
         with(viewModel.uiState.value) {
             assertEquals(
-                listOf(DayGroup(LocalDate.of(2026, 10, 7), listOf(LoggedSet("set-1", "squat", 5, 102.5, LocalTime.of(18, 0))))),
+                listOf(DayGroup(LocalDate.of(2026, 10, 7), listOf(LoggedSet("set-1", exercise("squat"), WeightReps(5, 102.5), LocalTime.of(18, 0))))),
                 days,
             )
             assertEquals("5", repsInput)
@@ -202,7 +209,7 @@ class WorkoutViewModelTest {
         workouts.sets.value = listOf(
             set("mon-morning", "2026-10-05T06:00:00Z"),
             set("mon-evening", "2026-10-05T18:00:00Z"),
-            // 22:30 UTC is already Wednesday 00:30 in Berlin.
+            // 22:30 UTC is already Wednesday 00:30 in Berlin
             set("wed-midnight", "2026-10-06T22:30:00Z"),
             set("tue", "2026-10-06T12:00:00Z"),
         )
@@ -232,6 +239,116 @@ class WorkoutViewModelTest {
         assertEquals(listOf("set-1"), recreated.uiState.value.days.flatMap { day -> day.sets.map { it.id } })
     }
 
+    @Test
+    fun removedSelectionFallsBackToFirst() = runTest {
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("squat"))
+
+        exercises.exercises.value = SEEDED_EXERCISES.filterNot { it.id == "squat" }
+
+        assertEquals("bench_press", viewModel.uiState.value.selectedExerciseId)
+    }
+
+    @Test
+    fun noExercisesLeftMeansNothingSelected() = runTest {
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.RepsChanged("5"))
+        viewModel.onEvent(WorkoutEvent.WeightChanged("60"))
+
+        exercises.exercises.value = emptyList()
+
+        assertNull(viewModel.uiState.value.selectedExerciseId)
+        assertFalse(viewModel.uiState.value.canAddSet)
+    }
+
+    private fun addCustomExercises() {
+        exercises.exercises.value = SEEDED_EXERCISES +
+            customExercise("run", ExerciseType.CARDIO) +
+            customExercise("push_up", ExerciseType.REPS)
+    }
+
+    @Test
+    fun repsOnlyExerciseAddsWithRepsAlone() = runTest {
+        addCustomExercises()
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("push_up"))
+
+        viewModel.onEvent(WorkoutEvent.RepsChanged("12"))
+
+        assertTrue(viewModel.uiState.value.canAddSet)
+        viewModel.onEvent(WorkoutEvent.AddSet)
+        assertEquals(
+            listOf(WorkoutSet.of("set-1", "push_up", Reps(12), clock.millis())),
+            workouts.sets.value,
+        )
+    }
+
+    @Test
+    fun cardioExerciseAddsDurationInSeconds() = runTest {
+        addCustomExercises()
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("run"))
+        viewModel.onEvent(WorkoutEvent.DurationChanged("20,5"))
+
+        viewModel.onEvent(WorkoutEvent.AddSet)
+
+        assertEquals(
+            listOf(WorkoutSet.of("set-1", "run", Duration(1230), clock.millis())),
+            workouts.sets.value,
+        )
+    }
+
+    @Test
+    fun hiddenFieldsNeitherBlockNorFeedAdd() = runTest {
+        addCustomExercises()
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("squat"))
+        viewModel.onEvent(WorkoutEvent.RepsChanged("5"))
+        viewModel.onEvent(WorkoutEvent.WeightChanged("abc"))
+
+        viewModel.onEvent(WorkoutEvent.SelectExercise("run"))
+        assertFalse(viewModel.uiState.value.canAddSet)
+
+        viewModel.onEvent(WorkoutEvent.DurationChanged("10"))
+        assertTrue(viewModel.uiState.value.canAddSet)
+        viewModel.onEvent(WorkoutEvent.AddSet)
+        assertEquals(
+            listOf(WorkoutSet.of("set-1", "run", Duration(600), clock.millis())),
+            workouts.sets.value,
+        )
+    }
+
+    @Test
+    fun inputsSurviveSwitchingTypes() = runTest {
+        addCustomExercises()
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("squat"))
+        viewModel.onEvent(WorkoutEvent.RepsChanged("5"))
+        viewModel.onEvent(WorkoutEvent.WeightChanged("60"))
+
+        viewModel.onEvent(WorkoutEvent.SelectExercise("run"))
+        viewModel.onEvent(WorkoutEvent.SelectExercise("squat"))
+
+        with(viewModel.uiState.value) {
+            assertEquals("5", repsInput)
+            assertEquals("60", weightInput)
+            assertTrue(canAddSet)
+        }
+    }
+
+    @Test
+    fun durationErrorIsShownButEmptyIsNot() = runTest {
+        addCustomExercises()
+        val viewModel = collecting(createViewModel())
+        viewModel.onEvent(WorkoutEvent.SelectExercise("run"))
+
+        viewModel.onEvent(WorkoutEvent.DurationChanged("0"))
+        assertEquals(InputError.OutOfRange, viewModel.uiState.value.durationError)
+
+        viewModel.onEvent(WorkoutEvent.DurationChanged(""))
+        assertNull(viewModel.uiState.value.durationError)
+    }
+
     private fun set(id: String, instant: String) =
-        WorkoutSet(id, "bench_press", reps = 8, weightKg = 60.0, createdAt = Instant.parse(instant).toEpochMilli())
+        WorkoutSet.of(id, "bench_press", WeightReps(8, 60.0), Instant.parse(instant).toEpochMilli())
 }

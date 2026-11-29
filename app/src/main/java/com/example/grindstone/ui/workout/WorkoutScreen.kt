@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -47,7 +48,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.grindstone.R
 import com.example.grindstone.data.Exercise
-import com.example.grindstone.data.SEEDED_EXERCISE_IDS
+import com.example.grindstone.data.ExerciseType
+import com.example.grindstone.data.SEEDED_EXERCISES
+import com.example.grindstone.data.SetValue
+import com.example.grindstone.ui.exercise.muscleNameRes
 import com.example.grindstone.ui.theme.GrindstoneTheme
 import java.text.NumberFormat
 import java.time.LocalDate
@@ -59,6 +63,10 @@ object WorkoutTestTags {
     const val SET_LIST = "set_list"
     const val REPS_INPUT = "reps_input"
     const val WEIGHT_INPUT = "weight_input"
+    const val DURATION_INPUT = "duration_input"
+    const val SELECTED_EXERCISE_MUSCLES = "selected_exercise_muscles"
+    const val NEW_EXERCISE_CHIP = "new_exercise_chip"
+    const val EDIT_EXERCISE_BUTTON = "edit_exercise_button"
     const val ADD_SET_BUTTON = "add_set_button"
     const val EMPTY_STATE = "empty_state"
     fun exerciseChip(exerciseId: String) = "exercise_chip_$exerciseId"
@@ -67,11 +75,20 @@ object WorkoutTestTags {
     fun deleteSet(setId: String) = "delete_set_$setId"
 }
 
-/** Stateful entry point: wires the Hilt ViewModel to the stateless [WorkoutScreen]. */
+/** Stateful entry point: wires the Hilt ViewModel to the stateless [WorkoutScreen] */
 @Composable
-fun WorkoutRoute(viewModel: WorkoutViewModel = hiltViewModel()) {
+fun WorkoutRoute(
+    viewModel: WorkoutViewModel = hiltViewModel(),
+    onCreateExercise: () -> Unit,
+    onEditExercise: (String) -> Unit,
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    WorkoutScreen(state = state, onEvent = viewModel::onEvent)
+    WorkoutScreen(
+        state = state,
+        onEvent = viewModel::onEvent,
+        onCreateExercise = onCreateExercise,
+        onEditExercise = onEditExercise,
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -79,6 +96,8 @@ fun WorkoutRoute(viewModel: WorkoutViewModel = hiltViewModel()) {
 fun WorkoutScreen(
     state: WorkoutUiState,
     onEvent: (WorkoutEvent) -> Unit,
+    onCreateExercise: () -> Unit,
+    onEditExercise: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
@@ -96,7 +115,7 @@ fun WorkoutScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "picker") {
-                ExercisePicker(state.exercises, state.selectedExerciseId, onEvent)
+                ExercisePicker(state.exercises, state.selectedExercise, onEvent, onCreateExercise, onEditExercise)
             }
             item(key = "inputs") {
                 SetInputs(state, onEvent)
@@ -140,8 +159,10 @@ fun WorkoutScreen(
 @Composable
 private fun ExercisePicker(
     exercises: List<Exercise>,
-    selectedExerciseId: String?,
+    selected: Exercise?,
     onEvent: (WorkoutEvent) -> Unit,
+    onCreateExercise: () -> Unit,
+    onEditExercise: (String) -> Unit,
 ) {
     Column {
         Text(
@@ -152,52 +173,116 @@ private fun ExercisePicker(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             exercises.forEach { exercise ->
                 FilterChip(
-                    selected = exercise.id == selectedExerciseId,
+                    selected = exercise.id == selected?.id,
                     onClick = { onEvent(WorkoutEvent.SelectExercise(exercise.id)) },
-                    label = { Text(exerciseName(exercise.id)) },
+                    label = { Text(exerciseName(exercise)) },
                     modifier = Modifier.testTag(WorkoutTestTags.exerciseChip(exercise.id)),
                 )
+            }
+            AssistChip(
+                onClick = onCreateExercise,
+                label = { Text(stringResource(R.string.new_exercise)) },
+                leadingIcon = {
+                    Icon(painter = painterResource(R.drawable.ic_add), contentDescription = null)
+                },
+                modifier = Modifier.testTag(WorkoutTestTags.NEW_EXERCISE_CHIP),
+            )
+        }
+        if (selected != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = musclesText(selected),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(WorkoutTestTags.SELECTED_EXERCISE_MUSCLES),
+                )
+                IconButton(
+                    onClick = { onEditExercise(selected.id) },
+                    modifier = Modifier.testTag(WorkoutTestTags.EDIT_EXERCISE_BUTTON),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_edit),
+                        contentDescription = stringResource(R.string.edit_exercise_description, exerciseName(selected)),
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+private fun musclesText(exercise: Exercise): String {
+    val primary = stringResource(muscleNameRes(exercise.primaryMuscle))
+    if (exercise.secondaryMuscles.isEmpty()) return stringResource(R.string.exercise_muscles_primary_only, primary)
+    val secondary = exercise.secondaryMuscles
+        .sortedBy { it.ordinal }
+        .map { stringResource(muscleNameRes(it)) }
+        .joinToString(", ")
+    return stringResource(R.string.exercise_muscles, primary, secondary)
+}
+
+@Composable
 private fun SetInputs(state: WorkoutUiState, onEvent: (WorkoutEvent) -> Unit) {
+    val type = state.selectedExercise?.type ?: return
+    val addWhenDone = KeyboardActions(onDone = { if (state.canAddSet) onEvent(WorkoutEvent.AddSet) })
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = state.repsInput,
-            onValueChange = { onEvent(WorkoutEvent.RepsChanged(it)) },
-            label = { Text(stringResource(R.string.reps_label)) },
-            isError = state.repsError != null,
-            supportingText = state.repsError?.let { error -> { Text(repsErrorText(error)) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Number,
-                imeAction = ImeAction.Next,
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .testTag(WorkoutTestTags.REPS_INPUT),
-        )
-        OutlinedTextField(
-            value = state.weightInput,
-            onValueChange = { onEvent(WorkoutEvent.WeightChanged(it)) },
-            label = { Text(stringResource(R.string.weight_label)) },
-            isError = state.weightError != null,
-            supportingText = state.weightError?.let { error -> { Text(weightErrorText(error)) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Decimal,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(
-                onDone = { if (state.canAddSet) onEvent(WorkoutEvent.AddSet) },
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .testTag(WorkoutTestTags.WEIGHT_INPUT),
-        )
+        if (type == ExerciseType.WEIGHT_REPS || type == ExerciseType.REPS) {
+            val repsIsLast = type == ExerciseType.REPS
+            OutlinedTextField(
+                value = state.repsInput,
+                onValueChange = { onEvent(WorkoutEvent.RepsChanged(it)) },
+                label = { Text(stringResource(R.string.reps_label)) },
+                isError = state.repsError != null,
+                supportingText = state.repsError?.let { error -> { Text(repsErrorText(error)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Number,
+                    imeAction = if (repsIsLast) ImeAction.Done else ImeAction.Next,
+                ),
+                keyboardActions = if (repsIsLast) addWhenDone else KeyboardActions.Default,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(WorkoutTestTags.REPS_INPUT),
+            )
+        }
+        if (type == ExerciseType.WEIGHT_REPS) {
+            OutlinedTextField(
+                value = state.weightInput,
+                onValueChange = { onEvent(WorkoutEvent.WeightChanged(it)) },
+                label = { Text(stringResource(R.string.weight_label)) },
+                isError = state.weightError != null,
+                supportingText = state.weightError?.let { error -> { Text(weightErrorText(error)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = addWhenDone,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(WorkoutTestTags.WEIGHT_INPUT),
+            )
+        }
+        if (type == ExerciseType.CARDIO || type == ExerciseType.STRETCHING) {
+            OutlinedTextField(
+                value = state.durationInput,
+                onValueChange = { onEvent(WorkoutEvent.DurationChanged(it)) },
+                label = { Text(stringResource(R.string.duration_label)) },
+                isError = state.durationError != null,
+                supportingText = state.durationError?.let { error -> { Text(durationErrorText(error)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Decimal,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = addWhenDone,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(WorkoutTestTags.DURATION_INPUT),
+            )
+        }
     }
 }
 
@@ -217,11 +302,22 @@ private fun weightErrorText(error: InputError): String = when (error) {
         SetInput.MAX_WEIGHT_KG,
     )
     InputError.TooManyDecimals -> pluralStringResource(
-        R.plurals.weight_error_too_many_decimals,
+        R.plurals.error_too_many_decimals,
         SetInput.MAX_WEIGHT_DECIMALS,
         SetInput.MAX_WEIGHT_DECIMALS,
     )
     InputError.Empty, InputError.NotANumber -> stringResource(R.string.weight_error_not_a_number)
+}
+
+@Composable
+private fun durationErrorText(error: InputError): String = when (error) {
+    InputError.OutOfRange -> stringResource(R.string.duration_error_out_of_range, SetInput.MAX_DURATION_MINUTES)
+    InputError.TooManyDecimals -> pluralStringResource(
+        R.plurals.error_too_many_decimals,
+        SetInput.MAX_DURATION_DECIMALS,
+        SetInput.MAX_DURATION_DECIMALS,
+    )
+    InputError.Empty, InputError.NotANumber -> stringResource(R.string.duration_error_not_a_number)
 }
 
 @Composable
@@ -242,12 +338,21 @@ private fun DayHeader(date: LocalDate) {
 
 @Composable
 private fun SetRow(set: LoggedSet, onDelete: () -> Unit) {
-    val weightFormat = remember {
+    val numberFormat = remember {
         NumberFormat.getNumberInstance().apply { maximumFractionDigits = SetInput.MAX_WEIGHT_DECIMALS }
     }
+    val minutesFormat = remember {
+        NumberFormat.getNumberInstance().apply { maximumFractionDigits = SetInput.MAX_DURATION_DECIMALS }
+    }
     val timeFormatter = remember { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT) }
-    val name = exerciseName(set.exerciseId)
-    val summary = stringResource(R.string.set_summary, set.reps, weightFormat.format(set.weightKg))
+    val name = exerciseName(set.exercise)
+    val summary = when (val value = set.value) {
+        is SetValue.WeightReps ->
+            stringResource(R.string.set_summary, value.reps, numberFormat.format(value.weightKg))
+        is SetValue.Reps -> pluralStringResource(R.plurals.set_summary_reps, value.reps, value.reps)
+        is SetValue.Duration ->
+            stringResource(R.string.set_summary_duration, minutesFormat.format(value.seconds / 60.0))
+    }
     ListItem(
         headlineContent = { Text(name) },
         supportingContent = { Text(summary) },
@@ -274,11 +379,13 @@ private fun SetRow(set: LoggedSet, onDelete: () -> Unit) {
 @Composable
 private fun WorkoutScreenPreview() {
     val today = LocalDate.of(2026, 10, 7)
+    val squat = SEEDED_EXERCISES.single { it.id == "squat" }
+    val pullUp = SEEDED_EXERCISES.single { it.id == "pull_up" }
     GrindstoneTheme(dynamicColor = false) {
         WorkoutScreen(
             state = WorkoutUiState(
                 isLoading = false,
-                exercises = SEEDED_EXERCISE_IDS.mapIndexed { i, id -> Exercise(id, i) },
+                exercises = SEEDED_EXERCISES,
                 selectedExerciseId = "squat",
                 repsInput = "5",
                 weightInput = "102,5",
@@ -287,17 +394,19 @@ private fun WorkoutScreenPreview() {
                     DayGroup(
                         today,
                         listOf(
-                            LoggedSet("2", "squat", 5, 102.5, LocalTime.of(18, 42)),
-                            LoggedSet("1", "squat", 5, 100.0, LocalTime.of(18, 37)),
+                            LoggedSet("2", squat, SetValue.WeightReps(5, 102.5), LocalTime.of(18, 42)),
+                            LoggedSet("1", squat, SetValue.WeightReps(5, 100.0), LocalTime.of(18, 37)),
                         ),
                     ),
                     DayGroup(
                         today.minusDays(2),
-                        listOf(LoggedSet("0", "pull_up", 8, 0.0, LocalTime.of(7, 5))),
+                        listOf(LoggedSet("0", pullUp, SetValue.WeightReps(8, 0.0), LocalTime.of(7, 5))),
                     ),
                 ),
             ),
             onEvent = {},
+            onCreateExercise = {},
+            onEditExercise = {},
         )
     }
 }
