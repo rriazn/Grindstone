@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.grindstone.data.Exercise
 import com.example.grindstone.data.ExerciseRepository
+import com.example.grindstone.data.ExerciseType
+import com.example.grindstone.data.SetValue
 import com.example.grindstone.data.WorkoutRepository
 import com.example.grindstone.data.WorkoutSet
+import com.example.grindstone.data.value
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -27,7 +30,19 @@ class WorkoutViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
 
-    private data class Form(val reps: String = "", val weight: String = "")
+    private data class Form(val reps: String = "", val weight: String = "", val duration: String = "")
+
+    /** The value to log for [type] from its visible fields only, or null while they are invalid */
+    private fun Form.toSetValue(type: ExerciseType): SetValue? {
+        val reps = (SetInput.parseReps(reps) as? Parsed.Valid)?.value
+        val weight = (SetInput.parseWeightKg(weight) as? Parsed.Valid)?.value
+        val seconds = (SetInput.parseDurationSeconds(duration) as? Parsed.Valid)?.value
+        return when (type) {
+            ExerciseType.WEIGHT_REPS -> if (reps != null && weight != null) SetValue.WeightReps(reps, weight) else null
+            ExerciseType.REPS -> reps?.let { SetValue.Reps(it) }
+            ExerciseType.CARDIO, ExerciseType.STRETCHING -> seconds?.let { SetValue.Duration(it) }
+        }
+    }
 
     private val form = MutableStateFlow(Form())
 
@@ -45,17 +60,17 @@ class WorkoutViewModel @Inject constructor(
             is WorkoutEvent.SelectExercise -> savedStateHandle[KEY_SELECTED_EXERCISE] = event.exerciseId
             is WorkoutEvent.RepsChanged -> form.update { it.copy(reps = event.text) }
             is WorkoutEvent.WeightChanged -> form.update { it.copy(weight = event.text) }
+            is WorkoutEvent.DurationChanged -> form.update { it.copy(duration = event.text) }
             WorkoutEvent.AddSet -> addSet()
             is WorkoutEvent.DeleteSet -> viewModelScope.launch { workoutRepository.deleteSet(event.setId) }
         }
     }
 
     private fun addSet() {
-        val exerciseId = uiState.value.selectedExerciseId ?: return
-        val reps = (SetInput.parseReps(form.value.reps) as? Parsed.Valid)?.value ?: return
-        val weight = (SetInput.parseWeightKg(form.value.weight) as? Parsed.Valid)?.value ?: return
-        // Inputs are kept so the next (usually identical) set is one tap away.
-        viewModelScope.launch { workoutRepository.addSet(exerciseId, reps, weight) }
+        val exercise = uiState.value.selectedExercise ?: return
+        val value = form.value.toSetValue(exercise.type) ?: return
+        // Inputs are kept so the next (usually identical) set is one tap away
+        viewModelScope.launch { workoutRepository.addSet(exercise.id, value) }
     }
 
     private fun buildState(
@@ -66,6 +81,7 @@ class WorkoutViewModel @Inject constructor(
     ): WorkoutUiState {
         val reps = SetInput.parseReps(form.reps)
         val weight = SetInput.parseWeightKg(form.weight)
+        val duration = SetInput.parseDurationSeconds(form.duration)
         val selected = exercises.find { it.id == selectedId } ?: exercises.firstOrNull()
         return WorkoutUiState(
             isLoading = false,
@@ -73,25 +89,27 @@ class WorkoutViewModel @Inject constructor(
             selectedExerciseId = selected?.id,
             repsInput = form.reps,
             weightInput = form.weight,
+            durationInput = form.duration,
             repsError = reps.visibleError(),
             weightError = weight.visibleError(),
-            canAddSet = selected != null && reps is Parsed.Valid && weight is Parsed.Valid,
-            days = groupByDay(sets),
+            durationError = duration.visibleError(),
+            canAddSet = selected != null && form.toSetValue(selected.type) != null,
+            days = groupByDay(sets, exercises.associateBy { it.id }),
         )
     }
 
-    /** [sets] arrive newest first and groupBy keeps encounter order, so days stay newest first. */
-    private fun groupByDay(sets: List<WorkoutSet>): List<DayGroup> {
+    /** [sets] arrive newest first and groupBy keeps order, so days stay newest first */
+    private fun groupByDay(sets: List<WorkoutSet>, exercisesById: Map<String, Exercise>): List<DayGroup> {
         val zone = clock.zone
         return sets
-            .map { it to Instant.ofEpochMilli(it.createdAt).atZone(zone) }
-            .groupBy({ (_, dateTime) -> dateTime.toLocalDate() }) { (set, dateTime) ->
-                LoggedSet(set.id, set.exerciseId, set.reps, set.weightKg, dateTime.toLocalTime())
+            .mapNotNull { set -> exercisesById[set.exerciseId]?.let { Triple(set, it, Instant.ofEpochMilli(set.createdAt).atZone(zone)) } }
+            .groupBy({ (_, _, dateTime) -> dateTime.toLocalDate() }) { (set, exercise, dateTime) ->
+                LoggedSet(set.id, exercise, set.value(), dateTime.toLocalTime())
             }
             .map { (date, daySets) -> DayGroup(date, daySets) }
     }
 
-    /** An empty field disables "Add set" but is not shown as an error. */
+    /** An empty field disables "Add set" but is not shown as an error */
     private fun Parsed<*>.visibleError(): InputError? =
         (this as? Parsed.Invalid)?.error?.takeUnless { it == InputError.Empty }
 

@@ -40,7 +40,7 @@ object AppModule {
     @Provides
     fun provideWorkoutSetDao(db: GrindstoneDatabase): WorkoutSetDao = db.workoutSetDao()
 
-    /** Not a singleton, so a time zone change is picked up by the next screen. */
+    /** Not a singleton, so a time zone change reaches the next screen */
     @Provides
     fun provideClock(): Clock = Clock.systemDefaultZone()
 

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.hilt)
     alias(libs.plugins.room)
@@ -37,11 +38,10 @@ android {
     }
     testOptions {
         unitTests {
-            // Robolectric needs merged resources/manifest for Room and Compose UI tests.
+            // Robolectric needs merged resources/manifest for Room and Compose UI tests
             isIncludeAndroidResources = true
             all {
-                // Robolectric on SDK 36+ needs this JDK-internal package (JDK 17+ hides it)
-                // and loads its native SQLite runtime via System.load.
+                // Robolectric on SDK 36+ needs this JDK-internal package and loads SQLite via System.load
                 it.jvmArgs(
                     "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
                     "--enable-native-access=ALL-UNNAMED",
@@ -65,6 +65,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
     implementation(libs.hilt.android)
@@ -79,7 +80,7 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
-    // Compose UI test pulls an Espresso that calls InputManager.getInstance(), removed in SDK 37.
+    // Compose UI test pulls an Espresso that calls InputManager.getInstance(), removed in SDK 37
     testImplementation(libs.androidx.test.espresso.core)
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)

@@ -2,7 +2,7 @@ package com.example.grindstone.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm "sparks on stone" palette, used when dynamic color is unavailable (Android < 12).
+// Warm "sparks on stone" palette, used when dynamic color is unavailable (Android < 12)
 val Ember40 = Color(0xFF9C4312)
 val Ember90 = Color(0xFFFFDBCB)
 val Ember80 = Color(0xFFFFB693)

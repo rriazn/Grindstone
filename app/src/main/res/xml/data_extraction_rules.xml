@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- allowBackup="false" does not stop device-to-device transfer on Android 12+,
-     so exclude everything explicitly: workout data stays on this device. -->
+<!-- allowBackup="false" does not stop Android 12+ device transfer, so exclude everything -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />
