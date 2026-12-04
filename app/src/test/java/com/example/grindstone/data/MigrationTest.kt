@@ -101,4 +101,30 @@ class MigrationTest {
 
         assertEquals(plank, db.exerciseDao().observeAll().first().last())
     }
+
+    @Test
+    fun migratedDatabaseAcceptsRoutinesAndWorkouts() = migrated("migration-routines.db") { db ->
+        db.routineDao().insertAtEnd(
+            Routine("r1", 0, "Push"),
+            listOf(RoutineExercise("r1", "squat", 0, SetTarget(3, 8, 12))),
+        )
+        assertTrue(db.sessionDao().start("r1", "w1", 5000L))
+
+        assertEquals(listOf("Push"), db.routineDao().observeAll().first().map { it.routine.name })
+        assertEquals(listOf("squat"), db.sessionDao().observeActive().first()!!.items.map { it.exerciseId })
+    }
+
+    @Test
+    fun migratedDatabaseCascadesExerciseDeletesIntoPlans() = migrated("migration-plans.db") { db ->
+        db.routineDao().insertAtEnd(
+            Routine("r1", 0, "Push"),
+            listOf(RoutineExercise("r1", "squat", 0, SetTarget(3)), RoutineExercise("r1", "dip", 1, SetTarget(3))),
+        )
+        db.sessionDao().start("r1", "w1", 5000L)
+
+        db.exerciseDao().deleteById("squat")
+
+        assertEquals(listOf("dip"), db.routineDao().observeAll().first().single().items.map { it.exerciseId })
+        assertEquals(listOf("dip"), db.sessionDao().observeActive().first()!!.items.map { it.exerciseId })
+    }
 }

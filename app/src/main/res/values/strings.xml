@@ -96,4 +96,73 @@
     <string name="delete_exercise_irreversible">This can\'t be undone.</string>
     <string name="delete_confirm">Delete</string>
     <string name="delete_dismiss">Cancel</string>
+
+    <string name="picker_mode_exercises">Exercises</string>
+    <string name="picker_mode_routines">Routines</string>
+    <string name="routine_picker_label">Routine</string>
+    <string name="new_routine">New routine</string>
+    <string name="routines_empty">No routines yet. Create one to load a whole workout at once.</string>
+    <!-- Example: "5 exercises". %1$d = number of exercises in the routine -->
+    <plurals name="routine_exercise_count">
+        <item quantity="one">%1$d exercise</item>
+        <item quantity="other">%1$d exercises</item>
+    </plurals>
+    <!-- Click label of a routine row that starts it. %1$s = routine name -->
+    <string name="start_routine_description">Start %1$s</string>
+    <!-- Content description of the button that edits a routine. %1$s = routine name -->
+    <string name="edit_routine_description">Edit %1$s</string>
+
+    <!-- Example: "1/3 sets". %1$d = sets done, %2$d = sets planned, the plural follows the planned sets -->
+    <plurals name="plan_progress">
+        <item quantity="one">%1$d/%2$d set</item>
+        <item quantity="other">%1$d/%2$d sets</item>
+    </plurals>
+    <!-- Example: "8–12 reps". %1$d = lowest reps, %2$d = highest reps -->
+    <string name="plan_reps_range">%1$d–%2$d reps</string>
+    <!-- Example: "3/3 sets · 8–12 reps". %1$s = progress, %2$s = target -->
+    <string name="plan_item_summary">%1$s · %2$s</string>
+    <!-- Content description of a plan row. %1$s = exercise name, %2$s = its summary -->
+    <string name="plan_row_description">%1$s, %2$s</string>
+    <string name="plan_done_description">Done</string>
+    <string name="finish_workout">Finish</string>
+    <!-- Content description of the button that edits the running workout. %1$s = routine name -->
+    <string name="edit_workout_description">Edit the plan of %1$s</string>
+    <!-- Example: "Push day started 18:02". %1$s = routine name, %2$s = time formatted for the user's locale -->
+    <string name="workout_started">%1$s started %2$s</string>
+    <string name="replace_workout_title">Replace the running workout?</string>
+    <!-- %1$s = name of the running workout, %2$s = name of the routine that is about to start -->
+    <string name="replace_workout_message">%1$s is still running. Starting %2$s ends it.</string>
+    <string name="replace_workout_confirm">Start</string>
+
+    <string name="edit_routine_title">Edit routine</string>
+    <string name="edit_workout_title">Edit workout</string>
+    <string name="routine_name_label">Name</string>
+    <string name="routine_name_error_duplicate">You already have a routine with this name</string>
+    <string name="routine_exercises_heading">Exercises</string>
+    <string name="routine_exercises_empty">Add at least one exercise</string>
+    <string name="add_exercise_to_routine">Add exercise</string>
+    <string name="add_exercise_dialog_title">Add an exercise</string>
+    <string name="add_exercise_dialog_empty">Every exercise is already in the list</string>
+    <string name="save_routine">Save</string>
+    <string name="delete_routine">Delete routine</string>
+    <!-- %1$s = routine name -->
+    <string name="delete_routine_confirm">Delete %1$s?</string>
+    <string name="delete_routine_message">Workouts you already logged stay in your history. This can\'t be undone.</string>
+    <!-- Example: "3 sets". %1$d = number of sets -->
+    <plurals name="routine_sets_value">
+        <item quantity="one">%1$d set</item>
+        <item quantity="other">%1$d sets</item>
+    </plurals>
+    <string name="routine_min_reps_label">Min reps</string>
+    <string name="routine_max_reps_label">Max reps</string>
+    <string name="routine_duration_label">Minutes (optional)</string>
+    <string name="routine_reps_error_not_a_number">Enter whole numbers</string>
+    <string name="routine_reps_error_out_of_range">Reps must be from %1$d to %2$d</string>
+    <string name="routine_reps_error_min_above_max">Min can\'t be above max</string>
+    <!-- Content descriptions of the buttons of a routine row. %1$s = exercise name -->
+    <string name="more_sets_description">More sets of %1$s</string>
+    <string name="fewer_sets_description">Fewer sets of %1$s</string>
+    <string name="move_up_description">Move %1$s up</string>
+    <string name="move_down_description">Move %1$s down</string>
+    <string name="remove_exercise_description">Remove %1$s from the list</string>
 </resources>

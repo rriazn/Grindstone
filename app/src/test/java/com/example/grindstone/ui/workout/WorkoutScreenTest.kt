@@ -4,9 +4,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,7 +28,10 @@ import com.example.grindstone.data.SEEDED_EXERCISES
 import com.example.grindstone.data.SetValue.Duration
 import com.example.grindstone.data.SetValue.Reps
 import com.example.grindstone.data.SetValue.WeightReps
+import com.example.grindstone.data.SetTarget
 import com.example.grindstone.testing.FakeExerciseRepository
+import com.example.grindstone.testing.FakeRoutineRepository
+import com.example.grindstone.testing.FakeSessionRepository
 import com.example.grindstone.testing.FakeWorkoutRepository
 import com.example.grindstone.testing.customExercise
 import com.example.grindstone.testing.exercise
@@ -36,6 +46,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @RunWith(AndroidJUnit4::class)
 // A tall screen keeps the whole LazyColumn composed, so list rows can be asserted directly
@@ -55,6 +67,9 @@ class WorkoutScreenTest {
         onEvent: (WorkoutEvent) -> Unit = {},
         onCreateExercise: () -> Unit = {},
         onEditExercise: (String) -> Unit = {},
+        onCreateRoutine: () -> Unit = {},
+        onEditRoutine: (String) -> Unit = {},
+        onEditActiveWorkout: () -> Unit = {},
     ) {
         composeRule.setContent {
             GrindstoneTheme(dynamicColor = false) {
@@ -63,6 +78,9 @@ class WorkoutScreenTest {
                     onEvent = onEvent,
                     onCreateExercise = onCreateExercise,
                     onEditExercise = onEditExercise,
+                    onCreateRoutine = onCreateRoutine,
+                    onEditRoutine = onEditRoutine,
+                    onEditActiveWorkout = onEditActiveWorkout,
                 )
             }
         }
@@ -151,7 +169,7 @@ class WorkoutScreenTest {
             customExercise("run", ExerciseType.CARDIO)
         var state by mutableStateOf(loadedState.copy(exercises = exercises, selectedExerciseId = "push_up"))
         composeRule.setContent {
-            GrindstoneTheme(dynamicColor = false) { WorkoutScreen(state = state, onEvent = {}, onCreateExercise = {}, onEditExercise = {}) }
+            GrindstoneTheme(dynamicColor = false) { WorkoutScreen(state = state, onEvent = {}, onCreateExercise = {}, onEditExercise = {}, onCreateRoutine = {}, onEditRoutine = {}, onEditActiveWorkout = {}) }
         }
 
         composeRule.onNodeWithTag(WorkoutTestTags.REPS_INPUT).assertIsDisplayed()
@@ -181,7 +199,7 @@ class WorkoutScreenTest {
             ),
         )
         composeRule.setContent {
-            GrindstoneTheme(dynamicColor = false) { WorkoutScreen(state = state, onEvent = {}, onCreateExercise = {}, onEditExercise = {}) }
+            GrindstoneTheme(dynamicColor = false) { WorkoutScreen(state = state, onEvent = {}, onCreateExercise = {}, onEditExercise = {}, onCreateRoutine = {}, onEditRoutine = {}, onEditActiveWorkout = {}) }
         }
 
         composeRule.onNodeWithText("Minutes must be more than 0 and at most 600").assertIsDisplayed()
@@ -264,18 +282,258 @@ class WorkoutScreenTest {
         assertEquals(listOf<WorkoutEvent>(WorkoutEvent.SelectExercise("deadlift")), events)
     }
 
+    private val push = RoutineSummary("r1", "Push day", 2)
+    private val plan = ActiveWorkout(
+        sessionId = "w1",
+        name = "Push day",
+        items = listOf(
+            PlanItem(exercise("bench_press"), SetTarget(3, 8, 12), setsDone = 3),
+            PlanItem(exercise("dip"), SetTarget(2), setsDone = 1),
+        ),
+    )
+
+    @Test
+    fun pickerToggleSendsTheChosenMode() {
+        val events = mutableListOf<WorkoutEvent>()
+        setScreen(loadedState, events::add)
+
+        composeRule.onNodeWithTag(WorkoutTestTags.PICKER_MODE_EXERCISES).assertIsSelected()
+        composeRule.onNodeWithTag(WorkoutTestTags.PICKER_MODE_ROUTINES).performClick()
+
+        assertEquals(listOf<WorkoutEvent>(WorkoutEvent.SelectPickerMode(PickerMode.Routines)), events)
+    }
+
+    @Test
+    fun exercisesModeHidesTheRoutinePicker() {
+        setScreen(loadedState.copy(routines = listOf(push)))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.exerciseChip("squat")).assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.routineRow("r1")).assertDoesNotExist()
+        composeRule.onNodeWithTag(WorkoutTestTags.NEW_ROUTINE_CHIP).assertDoesNotExist()
+    }
+
+    @Test
+    fun routinesModeListsRoutinesInsteadOfExerciseChips() {
+        setScreen(loadedState.copy(pickerMode = PickerMode.Routines, routines = listOf(push)))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.PICKER_MODE_ROUTINES).assertIsSelected()
+        composeRule.onNodeWithTag(WorkoutTestTags.exerciseChip("squat")).assertDoesNotExist()
+        composeRule.onNodeWithText("Push day").assertIsDisplayed()
+        composeRule.onNodeWithText("2 exercises").assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.SELECTED_EXERCISE_NAME).assertIsDisplayed()
+    }
+
+    @Test
+    fun routinesModeWithoutRoutinesShowsAHint() {
+        setScreen(loadedState.copy(pickerMode = PickerMode.Routines))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.ROUTINES_EMPTY).assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingARoutineStartsIt() {
+        val events = mutableListOf<WorkoutEvent>()
+        setScreen(loadedState.copy(pickerMode = PickerMode.Routines, routines = listOf(push)), events::add)
+
+        composeRule.onNodeWithTag(WorkoutTestTags.routineRow("r1")).performClick()
+
+        assertEquals(listOf<WorkoutEvent>(WorkoutEvent.StartRoutine("r1")), events)
+    }
+
+    @Test
+    fun routineEditAndNewButtonsCallTheirCallbacks() {
+        val edited = mutableListOf<String>()
+        var created = 0
+        setScreen(
+            loadedState.copy(pickerMode = PickerMode.Routines, routines = listOf(push)),
+            onCreateRoutine = { created++ },
+            onEditRoutine = edited::add,
+        )
+
+        composeRule.onNodeWithContentDescription("Edit Push day").performClick()
+        composeRule.onNodeWithTag(WorkoutTestTags.NEW_ROUTINE_CHIP).performClick()
+
+        assertEquals(listOf("r1"), edited)
+        assertEquals(1, created)
+    }
+
+    @Test
+    fun noPlanCardWithoutAnActiveWorkout() {
+        setScreen(loadedState)
+
+        composeRule.onNodeWithTag(WorkoutTestTags.PLAN_CARD).assertDoesNotExist()
+    }
+
+    @Test
+    fun planCardShowsProgressTargetsAndTheSelection() {
+        setScreen(loadedState.copy(activeWorkout = plan, selectedExerciseId = "dip"))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.PLAN_CARD).assertIsDisplayed()
+        composeRule.onNodeWithText("3/3 sets · 8–12 reps").assertIsDisplayed()
+        composeRule.onNodeWithText("1/2 sets").assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.planRow("dip")).assertIsSelected()
+        composeRule.onNodeWithTag(WorkoutTestTags.planRow("bench_press")).assertIsNotSelected()
+        composeRule.onNodeWithContentDescription("Done").assertIsDisplayed()
+    }
+
+    @Test
+    fun planCardShowsExactRepsAndDurations() {
+        val run = customExercise("run", ExerciseType.CARDIO, name = "Run")
+        val workout = ActiveWorkout(
+            "w1",
+            "Cardio",
+            listOf(
+                PlanItem(exercise("squat"), SetTarget(1, 5, 5), setsDone = 0),
+                PlanItem(run, SetTarget(1, durationSeconds = 600), setsDone = 0),
+            ),
+        )
+        setScreen(loadedState.copy(exercises = SEEDED_EXERCISES + run, activeWorkout = workout))
+
+        composeRule.onNodeWithText("0/1 set · 5 reps").assertIsDisplayed()
+        composeRule.onNodeWithText("0/1 set · 10 min").assertIsDisplayed()
+    }
+
+    @Test
+    fun tappingAPlanRowSelectsItsExercise() {
+        val events = mutableListOf<WorkoutEvent>()
+        setScreen(loadedState.copy(activeWorkout = plan), events::add)
+
+        composeRule.onNodeWithTag(WorkoutTestTags.planRow("dip")).performClick()
+
+        assertEquals(listOf<WorkoutEvent>(WorkoutEvent.SelectExercise("dip")), events)
+    }
+
+    @Test
+    fun finishAndEditWorkoutButtonsWork() {
+        val events = mutableListOf<WorkoutEvent>()
+        var edited = 0
+        setScreen(loadedState.copy(activeWorkout = plan), events::add, onEditActiveWorkout = { edited++ })
+
+        composeRule.onNodeWithTag(WorkoutTestTags.FINISH_WORKOUT_BUTTON).performClick()
+        composeRule.onNodeWithContentDescription("Edit the plan of Push day").performClick()
+
+        assertEquals(listOf<WorkoutEvent>(WorkoutEvent.FinishWorkout), events)
+        assertEquals(1, edited)
+    }
+
+    @Test
+    fun logShowsTheWorkoutStartedDelimiterBetweenSets() {
+        val today = LocalDate.of(2026, 10, 7)
+        setScreen(
+            loadedState.copy(
+                days = listOf(
+                    DayGroup(
+                        today,
+                        listOf(
+                            LoggedSet("s2", exercise("dip"), WeightReps(8, 0.0), LocalTime.of(18, 30)),
+                            WorkoutMarker("w1", "Push day", LocalTime.of(18, 2)),
+                            LoggedSet("s1", exercise("squat"), WeightReps(5, 100.0), LocalTime.of(9, 0)),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithTag(WorkoutTestTags.workoutMarker("w1")).assertIsDisplayed()
+        // The time format depends on the JDK's locale data, so build the expectation with the same formatter
+        val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).format(LocalTime.of(18, 2))
+        composeRule.onNodeWithText("Push day started $time").assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.setRow("s2")).assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.setRow("s1")).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDayWithOnlyAMarkerStillGetsItsHeaderAndNoEmptyState() {
+        val today = LocalDate.of(2026, 10, 7)
+        setScreen(loadedState.copy(days = listOf(DayGroup(today, listOf(WorkoutMarker("w1", "Push day", LocalTime.NOON))))))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.dayHeader(today)).assertIsDisplayed()
+        composeRule.onNodeWithTag(WorkoutTestTags.EMPTY_STATE).assertDoesNotExist()
+    }
+
+    @Test
+    fun replaceDialogNamesBothWorkoutsAndSendsItsChoice() {
+        val events = mutableListOf<WorkoutEvent>()
+        setScreen(
+            loadedState.copy(
+                routines = listOf(push, RoutineSummary("r2", "Leg day", 1)),
+                activeWorkout = plan,
+                confirmingReplaceRoutineId = "r2",
+            ),
+            events::add,
+        )
+
+        composeRule.onNodeWithTag(WorkoutTestTags.REPLACE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Push day is still running. Starting Leg day ends it.").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(WorkoutTestTags.REPLACE_CONFIRM_BUTTON).performClick()
+        composeRule.onNodeWithTag(WorkoutTestTags.REPLACE_DISMISS_BUTTON).performClick()
+
+        assertEquals(listOf(WorkoutEvent.ConfirmReplace, WorkoutEvent.DismissReplace), events)
+    }
+
+    @Test
+    fun noReplaceDialogByDefault() {
+        setScreen(loadedState.copy(activeWorkout = plan))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.REPLACE_DIALOG).assertDoesNotExist()
+    }
+
+    private fun manySets(): List<DayGroup> = (0 until 5).map { d ->
+        DayGroup(
+            LocalDate.of(2026, 10, 7).minusDays(d.toLong()),
+            (0 until 6).map { i -> LoggedSet("s$d-$i", exercise("squat"), WeightReps(5, 100.0), LocalTime.of(18, i)) },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h500dp")
+    fun swipingTheListReachesTheOldestSet() {
+        setScreen(loadedState.copy(days = manySets()))
+
+        repeat(15) { composeRule.onNodeWithTag(WorkoutTestTags.SET_LIST).performTouchInput { swipeUp() } }
+
+        composeRule.onNodeWithTag(WorkoutTestTags.setRow("s4-5")).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h500dp")
+    fun draggingTheListClosesTheKeyboardByDroppingFocus() {
+        setScreen(loadedState.copy(days = manySets()))
+        composeRule.onNodeWithTag(WorkoutTestTags.REPS_INPUT).performClick().assertIsFocused()
+
+        composeRule.onNodeWithTag(WorkoutTestTags.SET_LIST).performTouchInput { swipeUp() }
+        // The swipe scrolled the field out of the list, bring it back to read its focus
+        composeRule.onNodeWithTag(WorkoutTestTags.SET_LIST).performScrollToNode(hasTestTag(WorkoutTestTags.REPS_INPUT))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.REPS_INPUT).assertIsNotFocused()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h500dp")
+    fun tappingAFieldKeepsItsFocus() {
+        setScreen(loadedState.copy(days = manySets()))
+
+        composeRule.onNodeWithTag(WorkoutTestTags.WEIGHT_INPUT).performClick()
+
+        composeRule.onNodeWithTag(WorkoutTestTags.WEIGHT_INPUT).assertIsFocused()
+    }
+
     /** Whole screen on a real ViewModel with fakes: type, add, see, delete */
     @Test
     fun endToEndAddAndDeleteASet() {
         val workouts = FakeWorkoutRepository(nowMillis = Instant.parse("2026-10-07T18:00:00Z").toEpochMilli())
+        val routines = FakeRoutineRepository()
         val viewModel = WorkoutViewModel(
             FakeExerciseRepository(),
             workouts,
+            routines,
+            FakeSessionRepository(routines, workouts),
             Clock.fixed(Instant.parse("2026-10-07T18:00:00Z"), ZoneOffset.UTC),
             SavedStateHandle(),
         )
         composeRule.setContent {
-            GrindstoneTheme(dynamicColor = false) { WorkoutRoute(viewModel, onCreateExercise = {}, onEditExercise = {}) }
+            GrindstoneTheme(dynamicColor = false) { WorkoutRoute(viewModel, onCreateExercise = {}, onEditExercise = {}, onCreateRoutine = {}, onEditRoutine = {}, onEditActiveWorkout = {}) }
         }
         val addButton = composeRule.onNodeWithTag(WorkoutTestTags.ADD_SET_BUTTON)
 
