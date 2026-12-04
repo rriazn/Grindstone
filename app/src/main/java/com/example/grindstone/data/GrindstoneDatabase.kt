@@ -83,8 +83,54 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
+/** Adds routines and workouts; only new tables, so existing data is untouched */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `routines` (`id` TEXT NOT NULL, `position` INTEGER NOT NULL, " +
+                "`name` TEXT NOT NULL COLLATE NOCASE, PRIMARY KEY(`id`))",
+        )
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_routines_name` ON `routines` (`name`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `routine_exercises` (`routineId` TEXT NOT NULL, `exerciseId` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `sets` INTEGER NOT NULL, `minReps` INTEGER, `maxReps` INTEGER, " +
+                "`durationSeconds` INTEGER, PRIMARY KEY(`routineId`, `exerciseId`), " +
+                "FOREIGN KEY(`routineId`) REFERENCES `routines`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_routine_exercises_exerciseId` ON `routine_exercises` (`exerciseId`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `workout_sessions` (`id` TEXT NOT NULL, `routineId` TEXT, " +
+                "`routineName` TEXT NOT NULL, `startedAt` INTEGER NOT NULL, `finishedAt` INTEGER, " +
+                "PRIMARY KEY(`id`), FOREIGN KEY(`routineId`) REFERENCES `routines`(`id`) " +
+                "ON UPDATE NO ACTION ON DELETE SET NULL )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sessions_routineId` ON `workout_sessions` (`routineId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_workout_sessions_startedAt` ON `workout_sessions` (`startedAt`)")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `session_exercises` (`sessionId` TEXT NOT NULL, `exerciseId` TEXT NOT NULL, " +
+                "`position` INTEGER NOT NULL, `sets` INTEGER NOT NULL, `minReps` INTEGER, `maxReps` INTEGER, " +
+                "`durationSeconds` INTEGER, PRIMARY KEY(`sessionId`, `exerciseId`), " +
+                "FOREIGN KEY(`sessionId`) REFERENCES `workout_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , " +
+                "FOREIGN KEY(`exerciseId`) REFERENCES `exercises`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_session_exercises_exerciseId` ON `session_exercises` (`exerciseId`)",
+        )
+    }
+}
+
 @Database(
-    entities = [Exercise::class, WorkoutSet::class],
+    entities = [
+        Exercise::class,
+        WorkoutSet::class,
+        Routine::class,
+        RoutineExercise::class,
+        WorkoutSession::class,
+        SessionExercise::class,
+    ],
     version = GrindstoneDatabase.VERSION,
     exportSchema = true,
 )
@@ -92,13 +138,15 @@ private val MIGRATION_1_2 = object : Migration(1, 2) {
 abstract class GrindstoneDatabase : RoomDatabase() {
     abstract fun exerciseDao(): ExerciseDao
     abstract fun workoutSetDao(): WorkoutSetDao
+    abstract fun routineDao(): RoutineDao
+    abstract fun sessionDao(): SessionDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "grindstone.db"
 
         /** Each schema change needs an explicit Migration, never a destructive fallback */
-        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2)
+        val MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
 
         /** Builds the database; `name = null` is in-memory (tests) */
         fun create(context: Context, name: String? = NAME): GrindstoneDatabase {

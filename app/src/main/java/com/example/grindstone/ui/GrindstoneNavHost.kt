@@ -12,6 +12,8 @@ import androidx.navigation.compose.rememberNavController
 import com.example.grindstone.ui.exercise.EditorResult
 import com.example.grindstone.ui.exercise.ExerciseEditorRoute
 import com.example.grindstone.ui.exercise.ExerciseEditorViewModel
+import com.example.grindstone.ui.routine.RoutineEditorRoute
+import com.example.grindstone.ui.routine.RoutineEditorViewModel
 import com.example.grindstone.ui.workout.WorkoutEvent
 import com.example.grindstone.ui.workout.WorkoutRoute
 import com.example.grindstone.ui.workout.WorkoutViewModel
@@ -28,6 +30,18 @@ data class ExerciseEditorDestination(val exerciseId: String? = null) {
     }
 }
 
+/** [routineId] null = a new routine, [editsActiveWorkout] edits the running workout's own plan instead */
+@Serializable
+data class RoutineEditorDestination(val routineId: String? = null, val editsActiveWorkout: Boolean = false) {
+    companion object {
+        /** Must equal the property name, it is the key in the SavedStateHandle */
+        const val KEY_ROUTINE_ID = "routineId"
+
+        /** Must equal the property name, it is the key in the SavedStateHandle */
+        const val KEY_EDITS_ACTIVE_WORKOUT = "editsActiveWorkout"
+    }
+}
+
 /** Result key on the log's back stack entry, the entry's handle is not the ViewModel's */
 private const val KEY_SAVED_EXERCISE = "savedExerciseId"
 
@@ -37,6 +51,7 @@ fun GrindstoneNavHost(
     navController: NavHostController = rememberNavController(),
     workoutViewModel: @Composable () -> WorkoutViewModel = { hiltViewModel() },
     editorViewModel: @Composable () -> ExerciseEditorViewModel = { hiltViewModel() },
+    routineEditorViewModel: @Composable () -> RoutineEditorViewModel = { hiltViewModel() },
 ) {
     NavHost(navController = navController, startDestination = WorkoutDestination) {
         composable<WorkoutDestination> { entry ->
@@ -54,6 +69,9 @@ fun GrindstoneNavHost(
                 viewModel = viewModel,
                 onCreateExercise = { navController.navigate(ExerciseEditorDestination()) },
                 onEditExercise = { id -> navController.navigate(ExerciseEditorDestination(id)) },
+                onCreateRoutine = { navController.navigate(RoutineEditorDestination()) },
+                onEditRoutine = { id -> navController.navigate(RoutineEditorDestination(routineId = id)) },
+                onEditActiveWorkout = { navController.navigate(RoutineEditorDestination(editsActiveWorkout = true)) },
             )
         }
         composable<ExerciseEditorDestination> {
@@ -70,6 +88,12 @@ fun GrindstoneNavHost(
                         EditorResult.Deleted, EditorResult.NotFound -> navController.popBackStack()
                     }
                 },
+            )
+        }
+        composable<RoutineEditorDestination> {
+            RoutineEditorRoute(
+                viewModel = routineEditorViewModel(),
+                onClose = { navController.popBackStack() },
             )
         }
     }
